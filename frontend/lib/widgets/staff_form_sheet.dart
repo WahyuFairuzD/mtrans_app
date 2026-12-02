@@ -52,8 +52,10 @@ class _StaffFormSheetState extends State<_StaffFormSheet> {
 
   bool get _isEdit => widget.account != null;
 
-  /// Pengawas Operational bekerja lintas cabang, jadi cabangnya boleh kosong.
-  bool get _branchOptional => _role == UserRole.pengawasOperational;
+  /// Pengawas Operational dan Inspector bekerja lintas cabang, jadi cabangnya
+  /// boleh kosong.
+  bool get _branchOptional =>
+      _role == UserRole.pengawasOperational || _role == UserRole.inspector;
 
   bool get _valid {
     final phone = _phone.text.trim();
@@ -218,6 +220,7 @@ class _StaffFormSheetState extends State<_StaffFormSheet> {
                 children: [
                   UserRole.pengawas,
                   UserRole.pengawasOperational,
+                  UserRole.inspector,
                   UserRole.pegawai,
                 ].map((role) {
                   return ChoiceChip(
@@ -225,6 +228,7 @@ class _StaffFormSheetState extends State<_StaffFormSheet> {
                       switch (role) {
                         UserRole.pengawas => Icons.manage_accounts_outlined,
                         UserRole.pengawasOperational => Icons.fact_check_outlined,
+                        UserRole.inspector => Icons.policy_outlined,
                         _ => Icons.cleaning_services_outlined,
                       },
                       size: 18,
@@ -242,7 +246,7 @@ class _StaffFormSheetState extends State<_StaffFormSheet> {
                 const Padding(
                   padding: EdgeInsets.only(bottom: 8),
                   child: Text(
-                    'Pengawas Operational memantau semua cabang. Pilih cabang hanya bila akun ini memang dikhususkan untuk satu cabang.',
+                    'Pengawas Operational dan Inspector bekerja lintas cabang. Pilih cabang hanya bila akun ini memang dikhususkan untuk satu cabang.',
                     style: TextStyle(
                       fontSize: 12,
                       color: AppColors.textSecondary,

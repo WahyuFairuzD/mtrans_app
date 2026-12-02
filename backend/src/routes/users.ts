@@ -14,7 +14,9 @@ import {
 import { requireAuth, requireRole } from '../middleware/auth'
 import {
   createStaff,
+  isCrossBranchRole,
   listStaff,
+  STAFF_ROLE_NAMES,
   staffNotFound,
   updateStaff,
   type StaffRole,
@@ -28,21 +30,23 @@ users.use('*', requireAuth, requireRole('owner'))
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-const STAFF_ROLES: StaffRole[] = ['pengawas', 'pengawas_operational', 'pegawai']
+const STAFF_ROLES: StaffRole[] = STAFF_ROLE_NAMES
 
 function parseRole(v: unknown): StaffRole {
   if (typeof v === 'string' && (STAFF_ROLES as string[]).includes(v)) {
     return v as StaffRole
   }
-  throw new ValidationError('Peran harus Pengawas, Pengawas Operational, atau Petugas Cuci.')
+  throw new ValidationError(
+    'Peran harus Pengawas, Pengawas Operational, Inspector, atau Petugas Cuci.',
+  )
 }
 
 /**
- * Cabang wajib untuk Pengawas dan Petugas Cuci. Pengawas Operational bekerja
- * lintas cabang, jadi cabangnya boleh kosong.
+ * Cabang wajib untuk Pengawas dan Petugas Cuci. Pengawas Operational dan
+ * Inspector bekerja lintas cabang, jadi cabangnya boleh kosong.
  */
 function staffBranch(role: StaffRole, v: unknown): number | null {
-  if (role === 'pengawas_operational') return optionalBranchId(v) ?? null
+  if (isCrossBranchRole(role)) return optionalBranchId(v) ?? null
   return requiredBranchId(v)
 }
 

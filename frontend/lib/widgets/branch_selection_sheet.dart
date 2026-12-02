@@ -11,6 +11,7 @@ Future<int?> pickBranch(
   BuildContext context, {
   required String title,
   required String subtitle,
+  int? selectedId,
 }) async {
   List<Branch> branches;
   try {
@@ -51,7 +52,10 @@ Future<int?> pickBranch(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.location_on_outlined),
                 title: Text(branch.name),
-                trailing: const Icon(Icons.chevron_right),
+                selected: branch.id == selectedId,
+                trailing: branch.id == selectedId
+                    ? const Icon(Icons.check, color: AppColors.brand)
+                    : const Icon(Icons.chevron_right),
                 onTap: () => Navigator.pop(context, branch.id),
               ),
             ),
@@ -62,9 +66,16 @@ Future<int?> pickBranch(
   );
 }
 
-/// Pilihan cabang untuk absensi Petugas.
-Future<int?> selectAttendanceBranch(BuildContext context) => pickBranch(
+/// Pilihan cabang untuk absensi. Petugas dan Pengawas sama-sama memilih
+/// cabang tempat ia absen hari ini.
+Future<int?> selectAttendanceBranch(
+  BuildContext context, {
+  int? selectedId,
+  String title = 'Pilih Cabang Absensi',
+  String subtitle = 'Pilih cabang tempat kamu absen sekarang.',
+}) => pickBranch(
   context,
-  title: 'Pilih Cabang Absensi',
-  subtitle: 'Cabang ini digunakan untuk absen masuk dan pulang hari ini.',
+  title: title,
+  subtitle: subtitle,
+  selectedId: selectedId,
 );

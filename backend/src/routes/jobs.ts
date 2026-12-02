@@ -78,7 +78,7 @@ jobs.get('/', async (c) => {
 })
 
 // Harus didaftarkan sebelum '/:id' supaya 'recap' tidak dianggap sebagai id.
-jobs.get('/recap', requireRole('owner', 'pengawas'), async (c) => {
+jobs.get('/recap', requireRole('owner', 'pengawas', 'inspector'), async (c) => {
   const recap = await jobRecap(adminClient(c.env), c.get('user'), parseFilters(c))
   return c.json({ recap })
 })

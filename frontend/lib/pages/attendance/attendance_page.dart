@@ -18,9 +18,6 @@ import '../../widgets/branch_badge.dart';
 import '../../widgets/branch_selection_sheet.dart';
 import 'capture_page.dart';
 
-const _unassignedBranchMessage =
-    'Cabang akun Pengawas belum ditetapkan. Hubungi administrator.';
-
 class AttendancePage extends StatefulWidget {
   const AttendancePage({super.key});
   @override
@@ -36,9 +33,10 @@ class _AttendancePageState extends State<AttendancePage> {
   String? _error;
 
   AppUser? get _user => AuthService.instance.user;
-  int? get _branchId => _user?.role == UserRole.pengawas
-      ? _user?.branchId
-      : AuthService.instance.attendanceBranchId;
+
+  /// Cabang absensi terakhir yang dipakai akun ini (jatuh ke cabang akun bila
+  /// belum pernah memilih). Petugas maupun Pengawas boleh berpindah cabang.
+  int? get _branchId => AuthService.instance.attendanceBranchId;
   Branch? get _branch {
     final id = _branchId;
     for (final branch in _branches) {
@@ -84,17 +82,6 @@ class _AttendancePageState extends State<AttendancePage> {
     }
   }
 
-  Future<void> _selectBranch() async {
-    try {
-      final id = await selectAttendanceBranch(context);
-      if (id == null || !mounted) return;
-      await AuthService.instance.setAttendanceBranchId(id);
-      await _load();
-    } on AuthException catch (error) {
-      if (mounted) showSnack(context, error.message);
-    }
-  }
-
   /// Cek jarak ke kantor sebelum kamera dibuka supaya user langsung tahu
   /// tanpa menunggu upload. Mengembalikan pesan bila di luar batas.
   /// Bila daftar kantor gagal dimuat, dilewati: backend tetap memvalidasi.
@@ -124,36 +111,60 @@ class _AttendancePageState extends State<AttendancePage> {
     }
   }
 
+  /// Setiap absen diawali popup pilih cabang: petugas sering berpindah cabang.
+  /// Cabang terakhir dipakai sebagai pilihan awal.
+  Future<int?> _pickBranchFor(AttendanceType type) async {
+    try {
+      final id = await selectAttendanceBranch(
+        context,
+        selectedId: _branchId,
+        title: 'Absen di cabang mana?',
+        subtitle: type == AttendanceType.sakit
+            ? 'Pilih cabang tempat izin sakit dicatat.'
+            : 'Absen ${type.shortLabel.toLowerCase()} akan dicatat di cabang ini.',
+      );
+      if (id == null || !mounted) return null;
+      await AuthService.instance.setAttendanceBranchId(id);
+      return id;
+    } on AuthException catch (error) {
+      if (mounted) showSnack(context, error.message);
+      return null;
+    }
+  }
+
   Future<void> _submit(AttendanceType type) async {
     if (_busy) return;
-    final branchId = _branchId;
-    if (branchId == null) {
-      if (_user?.role == UserRole.pegawai) {
-        await _selectBranch();
-      } else {
-        showSnack(context, _unassignedBranchMessage);
-      }
-      return;
-    }
+
+    final branchId = await _pickBranchFor(type);
+    if (branchId == null || !mounted) return;
+
     setState(() => _busy = true);
     try {
       final position = await DeviceLocation.instance.currentPosition();
       if (!mounted) return;
 
-      final rangeMessage = await _outOfRangeMessage(
-        branchId,
-        position.latitude,
-        position.longitude,
-      );
-      if (!mounted) return;
-      if (rangeMessage != null) {
-        await showAttendanceOutOfRangeDialog(context, message: rangeMessage);
-        return;
+      // Izin sakit dilaporkan dari mana saja (mis. rumah), jadi tidak dicek
+      // terhadap radius kantor. Backend juga melewati validasi ini.
+      if (type != AttendanceType.sakit) {
+        final rangeMessage = await _outOfRangeMessage(
+          branchId,
+          position.latitude,
+          position.longitude,
+        );
+        if (!mounted) return;
+        if (rangeMessage != null) {
+          await showAttendanceOutOfRangeDialog(context, message: rangeMessage);
+          return;
+        }
       }
 
-      final photo = await Navigator.of(
-        context,
-      ).push<Uint8List>(MaterialPageRoute(builder: (_) => const CapturePage()));
+      final photo = await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute(
+          builder: (_) => CapturePage(title: type == AttendanceType.sakit
+              ? 'Foto Surat Dokter'
+              : 'Foto Absensi'),
+        ),
+      );
       if (photo == null || !mounted) return;
       final record = await _service.submit(
         type: type,
@@ -168,7 +179,12 @@ class _AttendancePageState extends State<AttendancePage> {
         _records = [..._records, record]
           ..sort((a, b) => a.attendedAt.compareTo(b.attendedAt));
       });
-      showSnack(context, 'Absen ${type.apiValue} berhasil dicatat.');
+      showSnack(
+        context,
+        type == AttendanceType.sakit
+            ? 'Izin sakit berhasil dicatat.'
+            : 'Absen ${type.apiValue} berhasil dicatat.',
+      );
     } on DeviceLocationException catch (error) {
       if (mounted) showSnack(context, error.message);
     } on ApiException catch (error) {
@@ -192,6 +208,7 @@ class _AttendancePageState extends State<AttendancePage> {
     final branch = _branch;
     final checkIn = _find(AttendanceType.masuk);
     final checkOut = _find(AttendanceType.pulang);
+    final sick = _find(AttendanceType.sakit);
     return Scaffold(
       appBar: AppBar(title: const Text('Absensi')),
       body: _loading
@@ -219,26 +236,12 @@ class _AttendancePageState extends State<AttendancePage> {
                     ],
                   ),
                   const SizedBox(height: 18),
-                  if (_user?.role == UserRole.pegawai && branch == null)
-                    Card(
-                      child: ListTile(
-                        leading: const Icon(Icons.location_on_outlined),
-                        title: const Text('Pilih cabang absensi'),
-                        subtitle: const Text(
-                          'Cabang dibutuhkan untuk mencatat kehadiran.',
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: _selectBranch,
-                      ),
-                    )
-                  else if (_user?.role == UserRole.pengawas && branch == null)
-                    const _ErrorBox(message: _unassignedBranchMessage)
-                  else if (branch != null)
+                  if (branch != null)
                     _RangeInfoBanner(branchName: branch.name),
                   _AttendanceStatusCard(
                     type: AttendanceType.masuk,
                     record: checkIn,
-                    enabled: checkIn == null && branch != null && !_busy,
+                    enabled: checkIn == null && !_busy,
                     busy: _busy && checkIn == null,
                     onTap: () => _submit(AttendanceType.masuk),
                   ),
@@ -246,11 +249,7 @@ class _AttendancePageState extends State<AttendancePage> {
                   _AttendanceStatusCard(
                     type: AttendanceType.pulang,
                     record: checkOut,
-                    enabled:
-                        checkIn != null &&
-                        checkOut == null &&
-                        branch != null &&
-                        !_busy,
+                    enabled: checkIn != null && checkOut == null && !_busy,
                     busy: _busy && checkIn != null && checkOut == null,
                     onTap: () => _submit(AttendanceType.pulang),
                     waitingForCheckIn: checkIn == null,
@@ -264,6 +263,13 @@ class _AttendancePageState extends State<AttendancePage> {
                         style: TextStyle(color: AppColors.textSecondary),
                       ),
                     ),
+                  const SizedBox(height: 12),
+                  _SickCard(
+                    record: sick,
+                    enabled: sick == null && !_busy,
+                    busy: _busy && sick == null,
+                    onTap: () => _submit(AttendanceType.sakit),
+                  ),
                   const SizedBox(height: 24),
                   const Text(
                     'Catatan Hari Ini',
@@ -393,6 +399,91 @@ class _AttendanceStatusCard extends StatelessWidget {
                   label: Text(busy ? 'Memproses...' : type.label),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.brand,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SickCard extends StatelessWidget {
+  const _SickCard({
+    required this.record,
+    required this.enabled,
+    required this.busy,
+    required this.onTap,
+  });
+
+  final AttendanceRecord? record;
+  final bool enabled;
+  final bool busy;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final recorded = record;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.sick_outlined,
+                  color: recorded != null ? Colors.red.shade700 : Colors.red,
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Izin Sakit',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                if (recorded != null)
+                  Text(
+                    wibTime(recorded.attendedAt),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Colors.red.shade700,
+                    ),
+                  ),
+              ],
+            ),
+            if (recorded != null)
+              AttendanceRecordTile(record: recorded)
+            else ...[
+              const SizedBox(height: 8),
+              const Text(
+                'Wajib melampirkan foto surat dokter. Tidak perlu absen pulang.',
+                style: TextStyle(color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: enabled ? onTap : null,
+                  icon: busy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.medical_information_outlined),
+                  label: Text(busy ? 'Memproses...' : 'Catat Izin Sakit'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.red.shade700,
+                    side: BorderSide(color: Colors.red.shade200),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                 ),
               ),

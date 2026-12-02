@@ -556,13 +556,6 @@ class InspectionReportPdf {
           signature: operationalSignature,
           name: operationalName,
         ),
-        pw.SizedBox(width: 8),
-        column(
-          heading: InspectionReportConfig.knownBy,
-          role: InspectionReportConfig.scmRole,
-          signature: null,
-          name: '',
-        ),
       ],
     );
   }

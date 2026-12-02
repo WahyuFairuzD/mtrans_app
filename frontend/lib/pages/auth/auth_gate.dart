@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/app_user.dart';
 import '../../services/auth_service.dart';
 import '../../theme/app_theme.dart';
+import '../inspector/inspector_dashboard.dart';
 import '../owner/owner_dashboard.dart';
 import '../pegawai/pegawai_dashboard.dart';
 import '../pengawas/pengawas_dashboard.dart';
@@ -35,6 +36,8 @@ class AuthGate extends StatelessWidget {
             return const PengawasDashboard();
           case UserRole.pengawasOperational:
             return const PengawasOperationalDashboard();
+          case UserRole.inspector:
+            return const InspectorDashboard();
           case UserRole.pegawai:
             return const PegawaiDashboard();
         }

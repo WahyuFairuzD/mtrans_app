@@ -19,11 +19,9 @@ class InspectionReportConfig {
 
   static const qcRole = 'PIC QC Cuci Bus';
   static const operationalRole = 'PIC Operasional Mtrans';
-  static const scmRole = 'SCM MTrans';
 
   static const createdBy = 'Dibuat Oleh,';
   static const inspectedBy = 'Diperiksa Oleh,';
-  static const knownBy = 'Mengetahui,';
 
   static const noteLabel = 'NB';
   static const noteText = 'Bukti foto before after dikirimkan di group whatsapp';

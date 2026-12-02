@@ -2,6 +2,7 @@ enum UserRole {
   owner,
   pengawas,
   pengawasOperational,
+  inspector,
   pegawai;
 
   static UserRole fromString(String? value) {
@@ -16,6 +17,7 @@ enum UserRole {
     UserRole.owner => 'owner',
     UserRole.pengawas => 'pengawas',
     UserRole.pengawasOperational => 'pengawas_operational',
+    UserRole.inspector => 'inspector',
     UserRole.pegawai => 'pegawai',
   };
 
@@ -27,6 +29,8 @@ enum UserRole {
         return 'Pengawas';
       case UserRole.pengawasOperational:
         return 'Pengawas Operational';
+      case UserRole.inspector:
+        return 'Inspector';
       case UserRole.pegawai:
         return 'Petugas Cuci';
     }

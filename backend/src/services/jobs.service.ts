@@ -33,7 +33,7 @@ type AccessibleJob = { id: string; status: string; branch_id: number }
  * Ambil pekerjaan sesuai hak akses peran:
  * - Petugas: hanya yang ditugaskan kepadanya
  * - Pengawas: hanya di cabangnya
- * - Owner: semua
+ * - Owner dan Inspector: semua cabang
  * Akses yang ditolak dibalas "tidak ditemukan".
  */
 export async function findAccessibleJob(

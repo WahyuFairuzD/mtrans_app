@@ -18,7 +18,11 @@ class _PersonPick {
 }
 
 class OwnerAttendancePage extends StatefulWidget {
-  const OwnerAttendancePage({super.key});
+  /// true: selalu semua cabang (dipakai Inspector, yang tidak punya
+  /// pengaturan lokasi). false: cabang mengikuti Setting > Lokasi milik Owner.
+  final bool allBranches;
+
+  const OwnerAttendancePage({super.key, this.allBranches = false});
   @override
   State<OwnerAttendancePage> createState() => _OwnerAttendancePageState();
 }
@@ -47,10 +51,11 @@ class _OwnerAttendancePageState extends State<OwnerAttendancePage> {
     _bootstrap();
   }
 
-  /// Cabang mengikuti Setting > Lokasi (satu cabang atau semua).
+  /// Cabang mengikuti Setting > Lokasi (satu cabang atau semua). Inspector
+  /// selalu melihat semua cabang.
   Future<void> _bootstrap() async {
     try {
-      await LocationSettings.instance.ensureLoaded();
+      if (!widget.allBranches) await LocationSettings.instance.ensureLoaded();
     } catch (_) {
       // Tanpa daftar lokasi, tampilkan semua cabang.
     }
@@ -67,7 +72,7 @@ class _OwnerAttendancePageState extends State<OwnerAttendancePage> {
     try {
       final records = await _service.fetchOwnerDay(
         date: _date,
-        branchId: LocationSettings.instance.branchId,
+        branchId: _branchFilter,
       );
       if (!mounted) return;
       setState(() => _records = records);
@@ -87,7 +92,7 @@ class _OwnerAttendancePageState extends State<OwnerAttendancePage> {
     });
     try {
       final people = await _service.fetchPeople(
-        branchId: LocationSettings.instance.branchId,
+        branchId: _branchFilter,
       );
       if (!mounted) return;
       setState(() => _people = people);
@@ -139,9 +144,18 @@ class _OwnerAttendancePageState extends State<OwnerAttendancePage> {
   void _openPerson(AttendancePerson person) {
     Navigator.push<void>(
       context,
-      MaterialPageRoute(builder: (_) => AttendancePersonPage(person: person)),
+      MaterialPageRoute(
+        builder: (_) => AttendancePersonPage(
+          person: person,
+          allBranches: widget.allBranches,
+        ),
+      ),
     );
   }
+
+  /// null = semua cabang.
+  int? get _branchFilter =>
+      widget.allBranches ? null : LocationSettings.instance.branchId;
 
   bool get _isToday => _date == _today;
 
@@ -314,7 +328,7 @@ class _OwnerAttendancePageState extends State<OwnerAttendancePage> {
             ),
             const SizedBox(width: 4),
             Text(
-              LocationSettings.instance.label,
+              widget.allBranches ? 'Semua cabang' : LocationSettings.instance.label,
               style: const TextStyle(
                 fontSize: 12,
                 color: AppColors.textSecondary,
@@ -574,13 +588,16 @@ class _EmployeeAttendanceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final checkIn = _byType(AttendanceType.masuk);
     final checkOut = _byType(AttendanceType.pulang);
+    final sick = _byType(AttendanceType.sakit);
     final role = attendanceRoleLabel(person.role);
     final subtitle = records.isEmpty ? role : '$role · ${records.first.branchName}';
     final initial = person.fullName.trim().isEmpty
         ? '?'
         : person.fullName.trim()[0].toUpperCase();
 
-    final (statusLabel, statusColor) = checkIn == null
+    final (statusLabel, statusColor) = sick != null
+        ? ('Izin sakit', Colors.red.shade700)
+        : checkIn == null
         ? ('Belum masuk', Colors.orange.shade800)
         : checkOut == null
         ? ('Belum pulang', Colors.blue.shade700)
@@ -672,6 +689,10 @@ class _EmployeeAttendanceCard extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (sick != null) ...[
+                  const SizedBox(height: 10),
+                  _TimeBlock(type: AttendanceType.sakit, record: sick),
+                ],
               ],
             ),
           ),
@@ -689,11 +710,13 @@ class _TimeBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = record;
+    final isSick = type == AttendanceType.sakit;
     final isIn = type == AttendanceType.masuk;
+    final accent = isSick ? Colors.red.shade700 : Colors.green.shade700;
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: isSick ? Colors.red.shade50 : AppColors.background,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -704,16 +727,18 @@ class _TimeBlock extends StatelessWidget {
               SizedBox(
                 width: 16,
                 child: Icon(
-                  isIn ? Icons.login : Icons.logout,
+                  isSick
+                      ? Icons.sick_outlined
+                      : isIn
+                      ? Icons.login
+                      : Icons.logout,
                   size: 14,
-                  color: r != null
-                      ? Colors.green.shade700
-                      : AppColors.textSecondary,
+                  color: r != null ? accent : AppColors.textSecondary,
                 ),
               ),
               const SizedBox(width: 6),
               Text(
-                isIn ? 'Masuk' : 'Pulang',
+                isSick ? 'Sakit' : (isIn ? 'Masuk' : 'Pulang'),
                 style: const TextStyle(
                   fontSize: 12,
                   color: AppColors.textSecondary,
@@ -729,7 +754,9 @@ class _TimeBlock extends StatelessWidget {
             )
           else
             Text(
-              isIn ? 'Belum masuk' : 'Belum pulang',
+              isSick
+                  ? 'Tidak ada izin sakit'
+                  : (isIn ? 'Belum masuk' : 'Belum pulang'),
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,

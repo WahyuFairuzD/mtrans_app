@@ -16,8 +16,14 @@ export function scopeBranch(user: AuthUser, requested?: number): number | undefi
   if (user.role === 'pengawas') return branchOf(user)
   return requested
 }
+
+/**
+ * Cabang absensi: Petugas dan Pengawas boleh memilih cabang tempat ia absen
+ * (petugas tidak selalu di satu cabang). Tanpa pilihan, Pengawas memakai
+ * cabang akunnya.
+ */
 export function requireBranch(user: AuthUser, requested?: number): number {
+  if (requested !== undefined) return requested
   if (user.role === 'pengawas') return branchOf(user)
-  if (requested === undefined) throw new ValidationError('Cabang wajib dipilih.')
-  return requested
+  throw new ValidationError('Cabang wajib dipilih.')
 }

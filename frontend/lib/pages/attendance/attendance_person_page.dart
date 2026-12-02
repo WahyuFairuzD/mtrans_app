@@ -10,10 +10,15 @@ import '../../utils/wib.dart';
 import '../../widgets/attendance_widgets.dart';
 import '../../widgets/error_state.dart';
 
-enum _DayStatus { none, partial, complete }
-
 class AttendancePersonPage extends StatefulWidget {
-  const AttendancePersonPage({super.key, required this.person});
+  /// true: riwayat dari semua cabang (dipakai Inspector).
+  final bool allBranches;
+
+  const AttendancePersonPage({
+    super.key,
+    required this.person,
+    this.allBranches = false,
+  });
 
   final AttendancePerson person;
 
@@ -66,7 +71,9 @@ class _AttendancePersonPageState extends State<AttendancePersonPage> {
         userId: widget.person.id,
         from: _start,
         to: _today,
-        branchId: LocationSettings.instance.branchId,
+        branchId: widget.allBranches
+            ? null
+            : LocationSettings.instance.branchId,
       );
       final byDate = <String, List<AttendanceRecord>>{};
       for (final record in records) {
@@ -85,44 +92,32 @@ class _AttendancePersonPageState extends State<AttendancePersonPage> {
 
   // ------------------------------------------------------------------ data
 
-  _DayStatus _statusOf(String key) {
-    final records = _byDate[key];
-    if (records == null || records.isEmpty) return _DayStatus.none;
-    final hasIn = records.any((r) => r.type == AttendanceType.masuk);
-    final hasOut = records.any((r) => r.type == AttendanceType.pulang);
-    return hasIn && hasOut ? _DayStatus.complete : _DayStatus.partial;
-  }
+  AttendanceDayStatus _statusOf(String key) =>
+      attendanceDayStatusOf(_byDate[key]);
 
-  Color _colorOf(_DayStatus status) {
+  Color _colorOf(AttendanceDayStatus status) {
     switch (status) {
-      case _DayStatus.complete:
+      case AttendanceDayStatus.complete:
         return Colors.green.shade600;
-      case _DayStatus.partial:
+      case AttendanceDayStatus.partial:
         return Colors.orange.shade400;
-      case _DayStatus.none:
+      case AttendanceDayStatus.sick:
+        return Colors.red.shade600;
+      case AttendanceDayStatus.none:
         return Colors.grey.shade300;
     }
   }
 
-  Color _chipColorOf(_DayStatus status) {
+  Color _chipColorOf(AttendanceDayStatus status) {
     switch (status) {
-      case _DayStatus.complete:
+      case AttendanceDayStatus.complete:
         return Colors.green.shade700;
-      case _DayStatus.partial:
+      case AttendanceDayStatus.partial:
         return Colors.orange.shade800;
-      case _DayStatus.none:
+      case AttendanceDayStatus.sick:
+        return Colors.red.shade700;
+      case AttendanceDayStatus.none:
         return AppColors.textSecondary;
-    }
-  }
-
-  String _labelOf(_DayStatus status) {
-    switch (status) {
-      case _DayStatus.complete:
-        return 'Lengkap (masuk dan pulang)';
-      case _DayStatus.partial:
-        return 'Belum lengkap';
-      case _DayStatus.none:
-        return 'Tidak ada absen';
     }
   }
 
@@ -132,22 +127,25 @@ class _AttendancePersonPageState extends State<AttendancePersonPage> {
     b.day,
   ).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
 
-  ({int complete, int partial}) _counts() {
+  ({int complete, int partial, int sick}) _counts() {
     var complete = 0;
     var partial = 0;
+    var sick = 0;
     final total = _daysBetween(_start, _today);
     for (var i = 0; i <= total; i++) {
       final day = DateTime(_start.year, _start.month, _start.day + i);
       switch (_statusOf(isoDate(day))) {
-        case _DayStatus.complete:
+        case AttendanceDayStatus.complete:
           complete++;
-        case _DayStatus.partial:
+        case AttendanceDayStatus.partial:
           partial++;
-        case _DayStatus.none:
+        case AttendanceDayStatus.sick:
+          sick++;
+        case AttendanceDayStatus.none:
           break;
       }
     }
-    return (complete: complete, partial: partial);
+    return (complete: complete, partial: partial, sick: sick);
   }
 
   // ---------------------------------------------------------------- detail
@@ -198,12 +196,14 @@ class _AttendancePersonPageState extends State<AttendancePersonPage> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: AttendanceChip(
-                    label: _labelOf(status),
+                    label: status.label,
                     color: _chipColorOf(status),
-                    icon: status == _DayStatus.complete
+                    icon: status == AttendanceDayStatus.complete
                         ? Icons.check_circle_outline
-                        : status == _DayStatus.partial
+                        : status == AttendanceDayStatus.partial
                         ? Icons.timelapse
+                        : status == AttendanceDayStatus.sick
+                        ? Icons.sick_outlined
                         : Icons.event_busy_outlined,
                   ),
                 ),
@@ -445,7 +445,9 @@ class _AttendancePersonPageState extends State<AttendancePersonPage> {
               ),
               AttendanceChip(
                 icon: Icons.location_on_outlined,
-                label: LocationSettings.instance.label,
+                label: widget.allBranches
+                    ? 'Semua cabang'
+                    : LocationSettings.instance.label,
                 color: AppColors.textSecondary,
               ),
             ],
@@ -470,6 +472,17 @@ class _AttendancePersonPageState extends State<AttendancePersonPage> {
                   label: 'Belum lengkap',
                 ),
               ),
+              if (counts.sick > 0) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _StatTile(
+                    icon: Icons.sick_outlined,
+                    color: Colors.red.shade700,
+                    value: counts.sick,
+                    label: 'Izin sakit',
+                  ),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 14),
@@ -494,9 +507,10 @@ class _AttendancePersonPageState extends State<AttendancePersonPage> {
                   spacing: 14,
                   runSpacing: 6,
                   children: [
-                    _legendItem(_colorOf(_DayStatus.none), 'Tidak ada absen'),
-                    _legendItem(_colorOf(_DayStatus.partial), 'Belum lengkap'),
-                    _legendItem(_colorOf(_DayStatus.complete), 'Lengkap'),
+                    _legendItem(_colorOf(AttendanceDayStatus.none), 'Tidak ada absen'),
+                    _legendItem(_colorOf(AttendanceDayStatus.partial), 'Belum lengkap'),
+                    _legendItem(_colorOf(AttendanceDayStatus.complete), 'Lengkap'),
+                    _legendItem(_colorOf(AttendanceDayStatus.sick), 'Izin sakit'),
                   ],
                 ),
               ],
