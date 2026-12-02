@@ -72,7 +72,7 @@ Future<int?> selectAttendanceBranch(
   BuildContext context, {
   int? selectedId,
   String title = 'Pilih Cabang Absensi',
-  String subtitle = 'Cabang ini digunakan untuk absen masuk dan pulang hari ini.',
+  String subtitle = 'Pilih cabang tempat kamu absen sekarang.',
 }) => pickBranch(
   context,
   title: title,

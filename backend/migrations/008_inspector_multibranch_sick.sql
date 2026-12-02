@@ -4,8 +4,9 @@
 -- 1. Peran baru 'inspector': hanya melihat seluruh absensi dan riwayat cuci
 --    dari semua cabang. Tidak bisa absen dan tidak bisa mengubah data.
 -- 2. Absensi boleh dicatat di cabang mana pun, termasuk oleh Pengawas
---    (petugas sering berpindah cabang). Absen pulang tetap harus di cabang
---    yang sama dengan absen masuk.
+--    (petugas sering berpindah cabang). Absen masuk dan pulang masing-masing
+--    memilih cabangnya sendiri, jadi bisa pagi di Suhat dan sore di Arjosari;
+--    yang diwajibkan hanya absen masuk sudah ada sebelum absen pulang.
 -- 3. Jenis absensi baru 'sakit' dengan surat dokter sebagai foto. Boleh
 --    dicatat kapan saja pada hari itu (sebelum masuk maupun setelah masuk)
 --    dan tidak diwajibkan absen pulang.
@@ -68,6 +69,8 @@ begin
   end if;
 
   -- Sakit tidak butuh absen masuk dan tidak terikat cabang absen masuk.
+  -- Absen pulang boleh di cabang berbeda: petugas bisa pagi di Suhat dan
+  -- sore di Arjosari. Yang diwajibkan hanya absen masuk sudah ada.
   if new.type = 'pulang' then
     select a.branch_id into checkin_branch
     from public.attendance a
@@ -76,9 +79,6 @@ begin
       and a.type = 'masuk';
     if checkin_branch is null then
       raise exception 'Absen masuk dulu sebelum absen pulang' using errcode = 'P0001';
-    end if;
-    if checkin_branch <> new.branch_id then
-      raise exception 'Cabang absen pulang harus sama dengan cabang absen masuk' using errcode = 'P0001';
     end if;
   end if;
 
