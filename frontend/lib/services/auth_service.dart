@@ -92,7 +92,6 @@ class AuthService extends ChangeNotifier {
   Future<void> login({
     required String email,
     required String password,
-    required Future<int?> Function() selectBranch,
   }) async {
     try {
       final res = await _dio.post(
@@ -100,15 +99,8 @@ class AuthService extends ChangeNotifier {
         data: {'email': email, 'password': password},
       );
 
-      final data = res.data as Map<String, dynamic>;
-      final user = AppUser.fromJson(data['user'] as Map<String, dynamic>);
-      final branchId = user.role == UserRole.pegawai
-          ? await selectBranch()
-          : null;
-      if (user.role == UserRole.pegawai && branchId == null) {
-        throw const AuthException('Pilih cabang untuk melanjutkan login.');
-      }
-      await _applySession(data, attendanceBranchId: branchId);
+      // Cabang absensi dipilih saat mau absen, bukan saat login.
+      await _applySession(res.data as Map<String, dynamic>);
     } on DioException catch (e) {
       throw _toException(e);
     }
@@ -138,7 +130,6 @@ class AuthService extends ChangeNotifier {
   Future<void> verifyOtp({
     required String email,
     required String code,
-    required Future<int?> Function() selectBranch,
   }) async {
     try {
       final res = await _dio.post(
@@ -146,15 +137,8 @@ class AuthService extends ChangeNotifier {
         data: {'email': email, 'code': code},
       );
 
-      final data = res.data as Map<String, dynamic>;
-      final user = AppUser.fromJson(data['user'] as Map<String, dynamic>);
-      final branchId = user.role == UserRole.pegawai
-          ? await selectBranch()
-          : null;
-      if (user.role == UserRole.pegawai && branchId == null) {
-        throw const AuthException('Pilih cabang untuk melanjutkan login.');
-      }
-      await _applySession(data, attendanceBranchId: branchId);
+      // Cabang absensi dipilih saat mau absen, bukan saat login.
+      await _applySession(res.data as Map<String, dynamic>);
     } on DioException catch (e) {
       throw _toException(e);
     }
@@ -247,9 +231,9 @@ class AuthService extends ChangeNotifier {
     await _storage.write(key: _accessKey, value: access);
     await _storage.write(key: _refreshKey, value: refresh);
 
-    _attendanceBranchId = user.role == UserRole.pegawai
-        ? attendanceBranchId
-        : user.branchId;
+    // Cabang absensi berlaku untuk Petugas dan Pengawas (keduanya boleh
+    // berpindah cabang). Pilihan terakhir disimpan, jatuh ke cabang akun.
+    _attendanceBranchId = attendanceBranchId ?? user.branchId;
     if (_attendanceBranchId != null) {
       await _storage.write(
         key: _attendanceBranchKey,

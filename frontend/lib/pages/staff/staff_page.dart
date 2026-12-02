@@ -102,7 +102,8 @@ class _StaffPageState extends State<StaffPage> {
     for (final branch in _branches) {
       if (branch.id == account.branchId) return branch.name;
     }
-    return account.role == UserRole.pengawasOperational
+    return account.role == UserRole.pengawasOperational ||
+            account.role == UserRole.inspector
         ? 'Semua cabang'
         : 'Tanpa cabang';
   }
@@ -188,6 +189,7 @@ class _StaffTile extends StatelessWidget {
     final roleIcon = switch (account.role) {
       UserRole.pengawas => Icons.manage_accounts_outlined,
       UserRole.pengawasOperational => Icons.fact_check_outlined,
+      UserRole.inspector => Icons.policy_outlined,
       _ => Icons.cleaning_services_outlined,
     };
 

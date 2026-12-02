@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../services/auth_service.dart';
-import '../../widgets/branch_selection_sheet.dart';
 import '../../theme/app_theme.dart';
 
 class VerifyOtpPage extends StatefulWidget {
@@ -119,7 +118,6 @@ class _VerifyOtpPageState extends State<VerifyOtpPage> {
       await AuthService.instance.verifyOtp(
         email: widget.email,
         code: code,
-        selectBranch: () => selectAttendanceBranch(context),
       );
 
       if (!mounted) return;

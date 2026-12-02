@@ -5,13 +5,27 @@ import type { Role } from '../types'
 /** Peran yang boleh dibuat dan dikelola Owner dari aplikasi. */
 export type StaffRole = Exclude<Role, 'owner'>
 
+/** Peran staf yang bekerja lintas cabang, jadi cabangnya boleh kosong. */
+export const CROSS_BRANCH_ROLES: StaffRole[] = ['pengawas_operational', 'inspector']
+
+/** Semua peran staf, urut sesuai tampilan di Kelola Akun. */
+export const STAFF_ROLE_NAMES: StaffRole[] = [
+  'pengawas',
+  'pengawas_operational',
+  'inspector',
+  'pegawai',
+]
+
+export const isCrossBranchRole = (role: string): boolean =>
+  (CROSS_BRANCH_ROLES as string[]).includes(role)
+
 export type StaffInput = {
   full_name: string
   email: string
   password: string
   phone: string | null
   role: StaffRole
-  /** null hanya untuk Pengawas Operational: perannya mencakup semua cabang. */
+  /** null hanya untuk Pengawas Operational dan Inspector: lintas cabang. */
   branch_id: number | null
 }
 
@@ -63,7 +77,7 @@ export async function listStaff(db: Db, query: StaffListQuery) {
   const req = db
     .from('profiles')
     .select(PROFILE_COLUMNS)
-    .in('role', query.role ? [query.role] : ['pengawas', 'pengawas_operational', 'pegawai'])
+    .in('role', query.role ? [query.role] : STAFF_ROLE_NAMES)
     .order('is_active', { ascending: false })
     .order('full_name', { ascending: true })
 
@@ -167,8 +181,8 @@ export async function updateStaff(db: Db, id: string, patch: StaffPatch) {
 
   const role = patch.role ?? current.role
   const branchId = patch.branch_id === undefined ? current.branch_id : patch.branch_id
-  // Hanya Pengawas Operational yang boleh tanpa cabang.
-  if (role !== 'pengawas_operational' && branchId === null) {
+  // Hanya peran lintas cabang yang boleh tanpa cabang.
+  if (!isCrossBranchRole(role) && branchId === null) {
     throw new AppError(400, 'VALIDATION_ERROR', 'Cabang wajib dipilih untuk peran ini.')
   }
 

@@ -29,6 +29,7 @@ class _WashHistoryPageState extends State<WashHistoryPage> {
   UserRole? get _role => AuthService.instance.user?.role;
   bool get _isPegawai => _role == UserRole.pegawai;
   bool get _isOwner => _role == UserRole.owner;
+  bool get _isInspector => _role == UserRole.inspector;
 
   @override
   void initState() {
@@ -160,7 +161,7 @@ class _WashHistoryPageState extends State<WashHistoryPage> {
             child: PagedBusList(
               filter: _effectiveFilter,
               onUnitHistory: _isPegawai ? null : _openUnit,
-              showBranch: _isOwner,
+              showBranch: _isOwner || _isInspector,
             ),
           ),
         ],

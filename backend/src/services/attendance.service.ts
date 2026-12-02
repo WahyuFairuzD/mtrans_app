@@ -12,11 +12,11 @@ import { todayWib } from '../lib/time'
 import { ValidationError } from '../lib/validate'
 import type { AuthUser } from '../types'
 
-export type AttendanceType = 'masuk' | 'pulang'
+export type AttendanceType = 'masuk' | 'pulang' | 'sakit'
 
 export type AttendanceInput = {
   type: AttendanceType
-  /** Wajib untuk Petugas. Pengawas selalu memakai cabang akunnya. */
+  /** Cabang tempat absen dicatat. Petugas dan Pengawas boleh memilih. */
   branchId?: number
   latitude: number
   longitude: number
@@ -172,7 +172,10 @@ export async function submitAttendance(
   if (branchError) throw internal(branchError, 'Gagal memvalidasi cabang.')
   if (!branch) throw new ValidationError('Cabang tidak ditemukan.')
 
-  assertWithinOffice(branchId, input.latitude, input.longitude)
+  // Izin sakit dilaporkan dari mana saja (mis. rumah); cukup surat dokter.
+  if (input.type !== 'sakit') {
+    assertWithinOffice(branchId, input.latitude, input.longitude)
+  }
 
   const key = `attendance/${user.id}/${todayWib()}/${input.type}-${crypto.randomUUID()}.jpg`
 
@@ -213,7 +216,7 @@ export async function submitAttendance(
 }
 
 /**
- * Ambil objek foto dari R2. Hanya pemilik absensi dan Owner yang boleh melihat.
+ * Ambil objek foto dari R2. Pemilik absensi, Owner, dan Inspector boleh melihat.
  * Akses yang ditolak dibalas "tidak ditemukan" supaya keberadaan data tidak bocor.
  */
 export async function getAttendancePhoto(
@@ -230,7 +233,8 @@ export async function getAttendancePhoto(
 
   if (error) throw internal(error, 'Gagal mengambil foto absensi.')
   if (!data) throw notFound('Absensi tidak ditemukan.')
-  if (user.role !== 'owner' && data.user_id !== user.id) {
+  const canViewAll = user.role === 'owner' || user.role === 'inspector'
+  if (!canViewAll && data.user_id !== user.id) {
     throw notFound('Absensi tidak ditemukan.')
   }
 

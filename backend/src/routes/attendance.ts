@@ -72,23 +72,23 @@ attendance.get('/offices', requireRole('pegawai', 'pengawas'), (c) => {
   return c.json({ data: BRANCH_OFFICES, max_distance_m: ATTENDANCE_MAX_DISTANCE_M })
 })
 
-// Owner: absensi semua pegawai pada satu tanggal (?date=YYYY-MM-DD), opsional per cabang.
-attendance.get('/day', requireRole('owner'), async (c) => {
+// Owner & Inspector: absensi semua pegawai pada satu tanggal (?date=YYYY-MM-DD), opsional per cabang.
+attendance.get('/day', requireRole('owner', 'inspector'), async (c) => {
   const date = requiredIsoDate(c.req.query('date'), 'Tanggal')
   const branchId = optionalBranchId(c.req.query('branch_id'))
   const data = await listForDate(adminClient(c.env), date, branchId)
   return c.json({ data, date })
 })
 
-// Owner: daftar pegawai dan pengawas aktif untuk pemilih nama, opsional per cabang.
-attendance.get('/people', requireRole('owner'), async (c) => {
+// Owner & Inspector: daftar pegawai dan pengawas aktif untuk pemilih nama, opsional per cabang.
+attendance.get('/people', requireRole('owner', 'inspector'), async (c) => {
   const branchId = optionalBranchId(c.req.query('branch_id'))
   const data = await listPeople(adminClient(c.env), branchId)
   return c.json({ data })
 })
 
-// Owner: riwayat absensi satu orang (?from=YYYY-MM-DD&to=YYYY-MM-DD), opsional per cabang.
-attendance.get('/user/:id', requireRole('owner'), async (c) => {
+// Owner & Inspector: riwayat absensi satu orang (?from=YYYY-MM-DD&to=YYYY-MM-DD), opsional per cabang.
+attendance.get('/user/:id', requireRole('owner', 'inspector'), async (c) => {
   const userId = requireUuid(c.req.param('id'), () =>
     notFound('Pegawai tidak ditemukan.'),
   )
@@ -102,7 +102,7 @@ attendance.get('/user/:id', requireRole('owner'), async (c) => {
 })
 
 // Sama seperti /day untuk hari ini (dipertahankan agar aplikasi lama tetap jalan).
-attendance.get('/today', requireRole('owner'), async (c) => {
+attendance.get('/today', requireRole('owner', 'inspector'), async (c) => {
   const branchId = optionalBranchId(c.req.query('branch_id'))
   const data = await listForDate(adminClient(c.env), todayWib(), branchId)
   return c.json({ data })
@@ -117,13 +117,17 @@ attendance.post('/', requireRole('pegawai', 'pengawas'), async (c) => {
   const form = await c.req.parseBody()
 
   const type = form['type']
-  if (type !== 'masuk' && type !== 'pulang') {
-    throw new ValidationError('Jenis absensi harus masuk atau pulang.')
+  if (type !== 'masuk' && type !== 'pulang' && type !== 'sakit') {
+    throw new ValidationError('Jenis absensi harus masuk, pulang, atau sakit.')
   }
 
   const file = form['photo']
   if (!(file instanceof File) || file.size === 0) {
-    throw new ValidationError('Foto absensi wajib diunggah.')
+    throw new ValidationError(
+      type === 'sakit'
+        ? 'Foto surat dokter wajib diunggah.'
+        : 'Foto absensi wajib diunggah.',
+    )
   }
   if (file.size > MAX_PHOTO_BYTES) throw tooLarge(PHOTO_TOO_LARGE)
   if (file.type !== 'image/jpeg') {
@@ -148,10 +152,10 @@ attendance.post('/', requireRole('pegawai', 'pengawas'), async (c) => {
     throw new ValidationError('Foto absensi harus berformat JPEG.')
   }
 
-  // Pengawas memakai cabang akunnya. Petugas wajib memilih cabang.
-  // Jarak ke kantor cabang divalidasi di submitAttendance (maks. 100 m).
-  const branchId =
-    user.role === 'pengawas' ? undefined : requiredBranchId(form['branch_id'])
+  // Cabang absensi dipilih pengguna (Petugas maupun Pengawas boleh berpindah
+  // cabang). Jarak ke kantor divalidasi di submitAttendance (maks. 100 m),
+  // kecuali untuk izin sakit yang dilaporkan dari mana saja.
+  const branchId = requiredBranchId(form['branch_id'])
 
   const record = await submitAttendance(adminClient(c.env), c.env.PHOTOS, user, {
     type: type as AttendanceType,

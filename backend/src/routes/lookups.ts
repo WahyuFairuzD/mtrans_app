@@ -18,7 +18,7 @@ lookups.get('/branches', async (c) => {
 lookups.get(
   '/service-types',
   requireAuth,
-  requireRole('owner', 'pengawas'),
+  requireRole('owner', 'pengawas', 'inspector'),
   async (c) => {
     return c.json({ data: await listServiceTypes(adminClient(c.env)) })
   },
@@ -27,7 +27,7 @@ lookups.get(
 lookups.get(
   '/pegawai',
   requireAuth,
-  requireRole('owner', 'pengawas'),
+  requireRole('owner', 'pengawas', 'inspector'),
   async (c) => {
     return c.json({ data: await listPegawai(adminClient(c.env)) })
   },

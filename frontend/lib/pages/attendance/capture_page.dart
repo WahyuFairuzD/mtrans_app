@@ -24,7 +24,10 @@ Uint8List _compressJpeg(Uint8List bytes) {
 }
 
 class CapturePage extends StatefulWidget {
-  const CapturePage({super.key});
+  /// Judul halaman. Izin sakit memakai "Foto Surat Dokter".
+  final String title;
+
+  const CapturePage({super.key, this.title = 'Foto Absensi'});
 
   @override
   State<CapturePage> createState() => _CapturePageState();
@@ -128,7 +131,7 @@ class _CapturePageState extends State<CapturePage> {
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: const Text('Foto Absensi'),
+        title: Text(widget.title),
       ),
       body: SafeArea(
         child: Column(

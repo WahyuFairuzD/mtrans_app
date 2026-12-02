@@ -179,7 +179,7 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
             const SizedBox(height: 12),
             EntryCard(
               title: 'Kelola Akun',
-              subtitle: 'Tambah dan atur akun Pengawas & Petugas Cuci',
+              subtitle: 'Atur akun Pengawas, Inspector & Petugas Cuci',
               icon: Icons.manage_accounts_outlined,
               iconColor: Colors.purple,
               onTap: () => _open(const StaffPage()),

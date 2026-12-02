@@ -390,13 +390,15 @@ class AttendanceRecordTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isSick = record.type == AttendanceType.sakit;
     final isIn = record.type == AttendanceType.masuk;
-    final label = isIn ? 'Masuk' : 'Pulang';
+    final label = record.type.shortLabel;
+    final accent = isSick ? Colors.red.shade700 : AppColors.brand;
     return Container(
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: isSick ? Colors.red.shade50 : AppColors.background,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -411,9 +413,13 @@ class AttendanceRecordTile extends StatelessWidget {
                 Row(
                   children: [
                     Icon(
-                      isIn ? Icons.login : Icons.logout,
+                      isSick
+                          ? Icons.sick_outlined
+                          : isIn
+                          ? Icons.login
+                          : Icons.logout,
                       size: 16,
-                      color: AppColors.brand,
+                      color: accent,
                     ),
                     const SizedBox(width: 6),
                     Expanded(
@@ -421,14 +427,26 @@ class AttendanceRecordTile extends StatelessWidget {
                         '$label · ${wibTime(record.attendedAt)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 15,
+                          color: isSick ? Colors.red.shade800 : null,
                         ),
                       ),
                     ),
                   ],
                 ),
+                if (isSick) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Surat dokter',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.red.shade700,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 6),
                 if (record.branchName.isNotEmpty) ...[
                   AttendanceInfoRow(
@@ -442,7 +460,10 @@ class AttendanceRecordTile extends StatelessWidget {
                   text:
                       '${record.latitude.toStringAsFixed(6)}, ${record.longitude.toStringAsFixed(6)}',
                 ),
-                if (record.distanceM != null || record.accuracyM != null) ...[
+                // Izin sakit dilaporkan dari mana saja, jadi jarak ke kantor
+                // tidak relevan untuk ditampilkan.
+                if (!isSick &&
+                    (record.distanceM != null || record.accuracyM != null)) ...[
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 6,
