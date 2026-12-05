@@ -3,6 +3,7 @@ import '../models/bus_wash.dart';
 import '../theme/app_theme.dart';
 import 'bus_header_card.dart';
 import 'job_checklist_section.dart';
+import 'wash_status_stepper.dart';
 
 bool _hasChecklist(BusWash bus) =>
     bus.status.index >= WashStatus.dalamPengerjaan.index;
@@ -118,8 +119,10 @@ class BusCard extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 14),
+              WashStatusStepper(status: bus.status),
               if (actionLabel != null) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
