@@ -39,7 +39,9 @@ class InspectionReportConfig {
     (
       badge: 'PERBAIKAN',
       condition: 'Kebersihan\n75% - 94%',
-      parameter: 'Terdapat sisa water spot minor, debu, bercak noda',
+      parameter:
+          'Ada kotoran di bangku/kantong belakang bangku, dan tungau yang '
+          'bermunculan',
       action: 'Pencucian/pembersihan ulang minor spontan (touch-up 5-10 menit).',
     ),
     (
