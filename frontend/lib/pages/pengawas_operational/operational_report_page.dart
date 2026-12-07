@@ -13,6 +13,7 @@ import '../../services/report_service.dart';
 import '../../services/work_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/report_file_name.dart';
 import '../../utils/wib.dart';
 import '../../widgets/bus_header_card.dart';
 import '../../widgets/error_state.dart';
@@ -229,10 +230,11 @@ class _OperationalReportPageState extends State<OperationalReportPage> {
     }
   }
 
-  String _fileName() {
-    final plate = widget.bus.plateNumber.replaceAll(RegExp(r'\s+'), '-');
-    return 'Laporan-Inspeksi-$plate-$_isoReportDate.pdf';
-  }
+  String _fileName() => inspectionReportFileName(
+    brand: widget.bus.brand,
+    plateNumber: widget.bus.plateNumber,
+    reportDate: _isoReportDate,
+  );
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(

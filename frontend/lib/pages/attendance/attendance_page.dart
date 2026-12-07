@@ -160,9 +160,15 @@ class _AttendancePageState extends State<AttendancePage> {
 
       final photo = await Navigator.of(context).push<Uint8List>(
         MaterialPageRoute(
-          builder: (_) => CapturePage(title: type == AttendanceType.sakit
-              ? 'Foto Surat Dokter'
-              : 'Foto Absensi'),
+          builder: (_) => CapturePage(
+            title: type == AttendanceType.sakit
+                ? 'Foto Surat Dokter'
+                : 'Foto Absensi',
+            // Surat dokter biasanya sudah tersimpan sebagai gambar, jadi izin
+            // sakit boleh memilih dari galeri. Absen masuk/pulang tetap wajib
+            // kamera supaya foto diambil di lokasi.
+            allowGallery: type == AttendanceType.sakit,
+          ),
         ),
       );
       if (photo == null || !mounted) return;
