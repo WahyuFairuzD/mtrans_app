@@ -21,6 +21,24 @@ enum WashStatus {
       orElse: () => WashStatus.terdaftar,
     );
   }
+
+  /// Posisi pada alur cuci lima titik (mengikuti status mtrans):
+  /// Masuk → Dicuci → Ceklis → Siap → Keluar.
+  int get stepIndex {
+    switch (this) {
+      case WashStatus.terdaftar:
+      case WashStatus.menungguDikerjakan:
+        return 0;
+      case WashStatus.dalamPengerjaan:
+        return 1;
+      case WashStatus.menungguPemeriksaan:
+        return 2;
+      case WashStatus.selesai:
+        return 3;
+      case WashStatus.unitKeluar:
+        return 4;
+    }
+  }
 }
 
 class Employee {
