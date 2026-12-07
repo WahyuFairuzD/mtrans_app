@@ -35,6 +35,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Kamera digunakan untuk mengambil foto absensi.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Galeri digunakan untuk memilih foto surat dokter saat izin sakit.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Aplikasi tidak merekam audio. Izin mikrofon hanya diperlukan oleh modul kamera.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
