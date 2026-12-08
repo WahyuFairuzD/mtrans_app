@@ -135,7 +135,10 @@ class _PengawasDashboardState extends State<PengawasDashboard> {
     if (result == null || !mounted) return;
 
     _appData.addBus(result);
-    showSnack(context, 'Pekerjaan selesai. Lanjutkan dengan memeriksa hasilnya.');
+    showSnack(
+      context,
+      'Pekerjaan selesai. Lanjutkan dengan memeriksa hasilnya.',
+    );
   }
 
   Future<void> _inspect(BusWash bus) async {

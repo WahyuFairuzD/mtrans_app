@@ -1,6 +1,6 @@
 import { branchOf, scopeBranch } from '../lib/access'
 import { dbError } from '../lib/db'
-import { conflict, internal, notFound } from '../lib/errors'
+import { AppError, conflict, internal, notFound } from '../lib/errors'
 import type { Db } from '../lib/supabase'
 import { todayWib, WIB_OFFSET_MS, wibDateOf } from '../lib/time'
 import { safeLike, ValidationError } from '../lib/validate'
