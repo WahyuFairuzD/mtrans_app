@@ -1,7 +1,8 @@
 import { branchOf, scopeBranch } from '../lib/access'
 import { dbError } from '../lib/db'
-import { conflict, internal, notFound } from '../lib/errors'
+import { AppError, conflict, internal, notFound } from '../lib/errors'
 import type { Db } from '../lib/supabase'
+import { todayWib, WIB_OFFSET_MS, wibDateOf } from '../lib/time'
 import { safeLike, ValidationError } from '../lib/validate'
 import type { AuthUser } from '../types'
 
@@ -143,6 +144,144 @@ export async function createJob(db: Db, user: AuthUser, input: CreateJobInput) {
     .maybeSingle()
 
   return detail ?? row
+}
+
+const MAX_BACKDATE_DAYS = 90
+const CLOCK_SKEW_MS = 5 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+
+export type CreateBackdatedJobInput = {
+  unitId: string
+  serviceTypeId: string
+  enteredAt: string
+  exitedAt: string
+  notes: string | null
+}
+
+/** Awal (inklusif) dan akhir (eksklusif) satu tanggal WIB, dalam ISO UTC. */
+function wibDayBounds(date: string): { from: string; to: string } {
+  const start = Date.parse(`${date}T00:00:00Z`) - WIB_OFFSET_MS
+  return {
+    from: new Date(start).toISOString(),
+    to: new Date(start + DAY_MS).toISOString(),
+  }
+}
+
+/**
+ * Catat bus yang lupa diinput Pengawas pada tanggal lampau.
+ *
+ * Invoice menagih berdasarkan exited_at, jadi susulan langsung disimpan sebagai
+ * pekerjaan yang sudah keluar (unit_keluar) dengan waktu masuk dan keluar
+ * pilihan pengguna. Bus ini tidak pernah diperiksa, sehingga tidak muncul di
+ * daftar laporan inspeksi.
+ */
+export async function createBackdatedJob(
+  db: Db,
+  user: AuthUser,
+  input: CreateBackdatedJobInput,
+) {
+  const branchId = branchOf(user)
+  const entered = Date.parse(input.enteredAt)
+  const exited = Date.parse(input.exitedAt)
+
+  if (entered >= exited) {
+    throw new ValidationError('Waktu keluar harus setelah waktu masuk.')
+  }
+  if (exited > Date.now() + CLOCK_SKEW_MS) {
+    throw new ValidationError('Waktu keluar tidak boleh di masa depan.')
+  }
+  if (entered < Date.now() - MAX_BACKDATE_DAYS * DAY_MS) {
+    throw new ValidationError(
+      `Susulan paling lama ${MAX_BACKDATE_DAYS} hari ke belakang.`,
+    )
+  }
+
+  const exitDate = wibDateOf(input.exitedAt)
+  if (wibDateOf(input.enteredAt) !== exitDate) {
+    throw new ValidationError(
+      'Waktu masuk dan waktu keluar harus pada tanggal yang sama.',
+    )
+  }
+  if (exitDate >= todayWib()) {
+    throw new ValidationError(
+      'Tanggal susulan harus sebelum hari ini. Untuk bus hari ini, pakai Input Bus Datang.',
+    )
+  }
+
+  const day = wibDayBounds(exitDate)
+  const [unitRes, svcRes, sameDayRes] = await Promise.all([
+    db.from('units').select('id, is_active').eq('id', input.unitId).maybeSingle(),
+    db
+      .from('service_types')
+      .select('id, is_active')
+      .eq('id', input.serviceTypeId)
+      .maybeSingle(),
+    // Pekerjaan aktif hari ini tidak menghalangi susulan: bus yang sama boleh
+    // dicuci lagi hari ini setelah tercatat pada tanggal lampau. Yang dicegah
+    // hanya pencatatan ganda untuk tanggal yang sama (double billing).
+    db
+      .from('wash_jobs')
+      .select('id, job_code')
+      .eq('unit_id', input.unitId)
+      .gte('exited_at', day.from)
+      .lt('exited_at', day.to)
+      .limit(1)
+      .maybeSingle(),
+  ])
+
+  const failed = unitRes.error ?? svcRes.error ?? sameDayRes.error
+  if (failed) throw internal(failed, 'Gagal memvalidasi data.')
+  if (!unitRes.data?.is_active) {
+    throw new ValidationError('Unit tidak ditemukan atau nonaktif.')
+  }
+  if (!svcRes.data?.is_active) {
+    throw new ValidationError('Jenis layanan tidak ditemukan atau nonaktif.')
+  }
+  if (sameDayRes.data) {
+    throw conflict(
+      `Bus ini sudah tercatat keluar pada tanggal tersebut (${sameDayRes.data.job_code}).`,
+      'DUPLICATE_EXIT_DATE',
+    )
+  }
+
+  // Status akhir dipaksa di dalam fungsi database (lihat migrasi 009): trigger
+  // insert selalu memaksa 'terdaftar' dan trigger transisi menolak lompatan
+  // langsung ke 'unit_keluar'.
+  const { data: jobId, error } = await db.rpc('create_backdated_job', {
+    p_unit_id: input.unitId,
+    p_branch_id: branchId,
+    p_service_type_id: input.serviceTypeId,
+    p_entered_at: input.enteredAt,
+    p_exited_at: input.exitedAt,
+    p_notes: input.notes,
+    p_user_id: user.id,
+  })
+
+  if (error) {
+    if (error.code === 'PGRST202') {
+      throw new AppError(
+        500,
+        'MIGRATION_REQUIRED',
+        'Fitur susulan belum aktif di server. Jalankan migrasi 009_backdated_jobs.sql.',
+      )
+    }
+    throw dbError(error, 'Gagal menyimpan bus yang terlewat.')
+  }
+
+  const { data: detail } = await db
+    .from('v_job_detail')
+    .select('*')
+    .eq('id', jobId as string)
+    .maybeSingle()
+
+  if (!detail) {
+    throw internal(
+      'v_job_detail kosong setelah susulan',
+      'Bus tersimpan, tetapi gagal memuat data terbaru.',
+    )
+  }
+
+  return detail
 }
 
 export async function listJobs(

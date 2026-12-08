@@ -75,6 +75,23 @@ class _PengawasDashboardState extends State<PengawasDashboard> {
     _appData.addBus(result);
   }
 
+  /// Bus susulan langsung berstatus unit keluar pada tanggal lampau, jadi tidak
+  /// muncul di daftar operasional hari ini; cukup beri konfirmasi.
+  Future<void> _addBackdated() async {
+    final result = await Navigator.push<BusWash>(
+      context,
+      MaterialPageRoute(builder: (_) => const InputBusPage(backdated: true)),
+    );
+
+    if (result == null || !mounted) return;
+
+    showSnack(
+      context,
+      'Bus ${result.plateNumber} tercatat pada ${result.date} '
+      '(${result.entryTime ?? '-'}–${result.exitTime ?? '-'}).',
+    );
+  }
+
   Future<void> _start(BusWash bus) async {
     if (_busy) return;
 
@@ -118,7 +135,10 @@ class _PengawasDashboardState extends State<PengawasDashboard> {
     if (result == null || !mounted) return;
 
     _appData.addBus(result);
-    showSnack(context, 'Pekerjaan selesai. Lanjutkan dengan memeriksa hasilnya.');
+    showSnack(
+      context,
+      'Pekerjaan selesai. Lanjutkan dengan memeriksa hasilnya.',
+    );
   }
 
   Future<void> _inspect(BusWash bus) async {
@@ -271,6 +291,14 @@ class _PengawasDashboardState extends State<PengawasDashboard> {
               icon: Icons.directions_bus_outlined,
               iconColor: Colors.orange,
               onTap: () => _open(const UnitsPage()),
+            ),
+            const SizedBox(height: 12),
+            EntryCard(
+              title: 'Input Bus yang Terlewat',
+              subtitle: 'Catat bus yang lupa diinput beserta tanggalnya',
+              icon: Icons.event_available_outlined,
+              iconColor: Colors.purple,
+              onTap: _addBackdated,
             ),
             LoadNotice(
               loading: _appData.loading,

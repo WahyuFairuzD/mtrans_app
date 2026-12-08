@@ -7,12 +7,20 @@ import '../../services/job_service.dart';
 import '../../services/master_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/dialogs.dart';
+import '../../utils/wib.dart';
 import '../../widgets/branch_badge.dart';
 import '../../widgets/error_state.dart';
 import '../../widgets/unit_form_sheet.dart';
 
+/// Batas mundur susulan, sama dengan validasi server.
+const int kMaxBackdateDays = 90;
+
 class InputBusPage extends StatefulWidget {
-  const InputBusPage({super.key});
+  /// true: catat bus yang lupa diinput pada tanggal lampau. Pekerjaan langsung
+  /// dianggap selesai (unit keluar) supaya ikut tertagih di invoice periode itu.
+  final bool backdated;
+
+  const InputBusPage({super.key, this.backdated = false});
 
   @override
   State<InputBusPage> createState() => _InputBusPageState();
@@ -32,7 +40,39 @@ class _InputBusPageState extends State<InputBusPage> {
   String? _unitId;
   String? _serviceId;
 
-  bool get _valid => _unitId != null && _serviceId != null && !_saving;
+  /// Tanggal susulan (tanpa jam) beserta jam masuk dan jam keluar WIB.
+  DateTime? _date;
+  TimeOfDay _enteredTime = const TimeOfDay(hour: 8, minute: 0);
+  TimeOfDay _exitedTime = const TimeOfDay(hour: 17, minute: 0);
+
+  String get _title =>
+      widget.backdated ? 'Input Bus yang Terlewat' : 'Input Bus Datang';
+
+  bool get _valid {
+    if (_unitId == null || _serviceId == null || _saving) return false;
+    if (!widget.backdated) return true;
+    if (_date == null) return false;
+    return _minutes(_exitedTime) > _minutes(_enteredTime);
+  }
+
+  static int _minutes(TimeOfDay time) => time.hour * 60 + time.minute;
+
+  /// Waktu masuk/keluar susulan di tanggal yang dipilih.
+  DateTime get _enteredAt => DateTime(
+    _date!.year,
+    _date!.month,
+    _date!.day,
+    _enteredTime.hour,
+    _enteredTime.minute,
+  );
+
+  DateTime get _exitedAt => DateTime(
+    _date!.year,
+    _date!.month,
+    _date!.day,
+    _exitedTime.hour,
+    _exitedTime.minute,
+  );
 
   BusUnit? get _selectedUnit {
     for (final unit in _units) {
@@ -111,12 +151,21 @@ class _InputBusPageState extends State<InputBusPage> {
 
     try {
       final note = _note.text.trim();
+      final jobs = JobService.instance;
 
-      final bus = await JobService.instance.createJob(
-        unitId: _unitId!,
-        serviceTypeId: _serviceId!,
-        initialNote: note.isEmpty ? null : note,
-      );
+      final bus = widget.backdated
+          ? await jobs.createBackdatedJob(
+              unitId: _unitId!,
+              serviceTypeId: _serviceId!,
+              enteredAt: wibIsoOf(_enteredAt),
+              exitedAt: wibIsoOf(_exitedAt),
+              initialNote: note.isEmpty ? null : note,
+            )
+          : await jobs.createJob(
+              unitId: _unitId!,
+              serviceTypeId: _serviceId!,
+              initialNote: note.isEmpty ? null : note,
+            );
 
       if (!mounted) return;
       Navigator.pop<BusWash>(context, bus);
@@ -129,18 +178,48 @@ class _InputBusPageState extends State<InputBusPage> {
     }
   }
 
+  Future<void> _pickDate() async {
+    final today = todayWib();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date ?? today.subtract(const Duration(days: 1)),
+      firstDate: today.subtract(const Duration(days: kMaxBackdateDays)),
+      // Hanya tanggal lampau: bus hari ini memakai Input Bus Datang.
+      lastDate: today.subtract(const Duration(days: 1)),
+      helpText: 'Pilih tanggal bus masuk',
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _date = picked);
+  }
+
+  Future<void> _pickTime({required bool entered}) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: entered ? _enteredTime : _exitedTime,
+      helpText: entered ? 'Jam masuk' : 'Jam keluar',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (entered) {
+        _enteredTime = picked;
+      } else {
+        _exitedTime = picked;
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Input Bus Datang')),
+        appBar: AppBar(title: Text(_title)),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
 
     if (_loadError != null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Input Bus Datang')),
+        appBar: AppBar(title: Text(_title)),
         body: ErrorState(message: _loadError!, onRetry: _load),
       );
     }
@@ -148,7 +227,7 @@ class _InputBusPageState extends State<InputBusPage> {
     final unit = _selectedUnit;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Input Bus Datang')),
+      appBar: AppBar(title: Text(_title)),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -157,6 +236,10 @@ class _InputBusPageState extends State<InputBusPage> {
               alignment: Alignment.centerLeft,
               child: BranchBadge(name: _branchName!),
             ),
+            const SizedBox(height: 16),
+          ],
+          if (widget.backdated) ...[
+            const _BackdatedNotice(),
             const SizedBox(height: 16),
           ],
           DropdownButtonFormField<String>(
@@ -223,22 +306,61 @@ class _InputBusPageState extends State<InputBusPage> {
               multiline: true,
             ),
           ),
-          const SizedBox(height: 12),
-          const Row(
-            children: [
-              Icon(Icons.schedule, size: 16, color: AppColors.textSecondary),
-              SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  'Waktu masuk dicatat otomatis saat disimpan.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
+          if (widget.backdated) ...[
+            const SizedBox(height: 4),
+            _PickerField(
+              label: 'Tanggal',
+              icon: Icons.event,
+              value: _date == null ? null : wibDateLong(_date!),
+              hint: 'Pilih tanggal bus masuk',
+              onTap: _pickDate,
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _PickerField(
+                    label: 'Jam masuk',
+                    icon: Icons.login,
+                    value: wibClock(_enteredTime),
+                    onTap: () => _pickTime(entered: true),
                   ),
                 ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _PickerField(
+                    label: 'Jam keluar',
+                    icon: Icons.logout,
+                    value: wibClock(_exitedTime),
+                    onTap: () => _pickTime(entered: false),
+                  ),
+                ),
+              ],
+            ),
+            if (_date != null &&
+                _minutes(_exitedTime) <= _minutes(_enteredTime)) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'Jam keluar harus setelah jam masuk.',
+                style: TextStyle(fontSize: 12, color: AppColors.brand),
               ),
             ],
-          ),
+          ] else
+            const Row(
+              children: [
+                Icon(Icons.schedule, size: 16, color: AppColors.textSecondary),
+                SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Waktu masuk dicatat otomatis saat disimpan.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           const SizedBox(height: 24),
           SizedBox(
             width: double.infinity,
@@ -255,11 +377,82 @@ class _InputBusPageState extends State<InputBusPage> {
                           color: Colors.white,
                         ),
                       )
-                    : const Text('Simpan'),
+                    : Text(widget.backdated ? 'Simpan Susulan' : 'Simpan'),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Catatan singkat di atas form susulan.
+class _BackdatedNotice extends StatelessWidget {
+  const _BackdatedNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF6E5),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFF3DFB8)),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, size: 18, color: Color(0xFF9A6B00)),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Bus ini dicatat sebagai sudah selesai pada tanggal yang dipilih, '
+              'sehingga ikut tertagih di invoice periode tersebut.',
+              style: TextStyle(fontSize: 12, color: Color(0xFF7A5500)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Baris isian yang membuka pemilih tanggal atau jam.
+class _PickerField extends StatelessWidget {
+  const _PickerField({
+    required this.label,
+    required this.icon,
+    required this.value,
+    required this.onTap,
+    this.hint,
+  });
+
+  final String label;
+  final IconData icon;
+  final String? value;
+  final String? hint;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          suffixIcon: Icon(icon, size: 20),
+        ),
+        child: Text(
+          value ?? hint ?? '-',
+          style: TextStyle(
+            color: value == null ? AppColors.textSecondary : null,
+          ),
+        ),
       ),
     );
   }
