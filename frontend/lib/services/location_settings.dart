@@ -12,8 +12,13 @@ class LocationSettings extends ChangeNotifier {
   static final LocationSettings instance = LocationSettings._();
 
   static const _prefKey = 'owner_location';
+  static const _explicitKey = 'owner_location_explicit';
   static const _allValue = 'all';
-  static const _defaultBranchName = 'Arjosari';
+
+  /// Default lama: instalasi sebelumnya otomatis memilih cabang ini tanpa
+  /// pernah dipilih pengguna, jadi nilai tersimpan itu dimigrasikan ke
+  /// "Semua Lokasi" sekali.
+  static const _legacyDefaultBranchName = 'Arjosari';
 
   List<Branch> _branches = [];
   int? _branchId;
@@ -43,22 +48,33 @@ class LocationSettings extends ChangeNotifier {
     final branches = await MasterService.instance.fetchBranches();
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(_prefKey);
+    final explicit = prefs.getBool(_explicitKey) ?? false;
 
     int? resolved;
     var needsSave = false;
 
-    if (saved == _allValue) {
-      resolved = null;
-    } else if (saved != null &&
-        branches.any((b) => b.id == int.tryParse(saved))) {
-      resolved = int.parse(saved);
-    } else {
-      for (final branch in branches) {
-        if (branch.name.toLowerCase() == _defaultBranchName.toLowerCase()) {
-          resolved = branch.id;
-        }
-      }
+    if (saved == null) {
+      // Belum pernah memilih: default Semua Lokasi.
       needsSave = true;
+    } else if (saved == _allValue) {
+      resolved = null;
+    } else {
+      final savedId = int.tryParse(saved);
+      Branch? savedBranch;
+      for (final branch in branches) {
+        if (branch.id == savedId) savedBranch = branch;
+      }
+
+      if (savedBranch == null) {
+        // Cabang tersimpan sudah tidak ada.
+        needsSave = true;
+      } else if (!explicit &&
+          savedBranch.name.toLowerCase() ==
+              _legacyDefaultBranchName.toLowerCase()) {
+        needsSave = true;
+      } else {
+        resolved = savedBranch.id;
+      }
     }
 
     _branches = branches;
@@ -76,6 +92,7 @@ class LocationSettings extends ChangeNotifier {
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefKey, branchId?.toString() ?? _allValue);
+    await prefs.setBool(_explicitKey, true);
   }
 
   void _onAuthChanged() {

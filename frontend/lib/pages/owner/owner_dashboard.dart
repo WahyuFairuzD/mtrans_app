@@ -3,13 +3,12 @@ import '../../models/bus_wash.dart';
 import '../../services/app_data.dart';
 import '../../services/auth_service.dart';
 import '../../services/location_settings.dart';
-import '../../theme/app_theme.dart';
 import '../../utils/wib.dart';
-import '../../widgets/bus_card.dart';
 import '../../widgets/dashboard_scaffold.dart';
 import '../../widgets/entry_card.dart';
 import '../../widgets/history_button.dart';
 import '../../widgets/load_notice.dart';
+import '../../widgets/operational_bus_list.dart';
 import '../../widgets/stat_card.dart';
 import '../attendance/owner_attendance_page.dart';
 import '../invoice/invoice_list_page.dart';
@@ -196,22 +195,10 @@ class _OwnerDashboardState extends State<OwnerDashboard> {
               error: _appData.error,
               onRetry: _refresh,
             ),
-            if (buses.isEmpty && _appData.loaded && _appData.error == null)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(30),
-                  child: Text(
-                    'Belum ada data bus hari ini.',
-                    style: TextStyle(color: AppColors.textSecondary),
-                  ),
-                ),
-              )
-            else
-              ...buses.map(
-                (bus) => Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: BusCard(bus: bus, showBranch: _location.isAll),
-                ),
+            if (_appData.loaded || buses.isNotEmpty)
+              OperationalBusList(
+                buses: buses,
+                showBranch: _location.isAll,
               ),
             const SizedBox(height: 10),
             const HistoryButton(),
