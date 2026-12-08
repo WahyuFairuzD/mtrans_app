@@ -36,7 +36,11 @@ class _InspectorDashboardState extends State<InspectorDashboard> {
   /// Inspector tidak punya pengaturan lokasi: selalu semua cabang.
   Future<void> _loadAllBranches() => _appData.setBranchFilter(null);
 
-  Future<void> _refresh() => _appData.refresh(force: true);
+  Future<void> _refresh() async {
+    // Jaga-jaga bila filter cabang tertinggal dari sesi lain.
+    if (_appData.branchFilter != null) return _loadAllBranches();
+    await _appData.refresh(force: true);
+  }
 
   void _open(Widget page) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => page));
