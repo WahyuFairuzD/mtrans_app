@@ -52,6 +52,32 @@ class JobService {
     }
   }
 
+  Future<BusWash> createBackdatedJob({
+    required String unitId,
+    required String serviceTypeId,
+    required String enteredAt,
+    required String exitedAt,
+    String? initialNote,
+  }) async {
+    try {
+      final res = await _dio.post(
+        '/jobs/backdated',
+        data: {
+          'unit_id': unitId,
+          'service_type_id': serviceTypeId,
+          'entered_at': enteredAt,
+          'exited_at': exitedAt,
+          if (initialNote != null && initialNote.isNotEmpty)
+            'initial_condition_notes': initialNote,
+        },
+      );
+      final body = res.data as Map<String, dynamic>;
+      return BusWash.fromJson(body['job'] as Map<String, dynamic>);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
   Future<JobAssignment> fetchAssignment(String jobId) async {
     try {
       final res = await _dio.get('/jobs/$jobId');

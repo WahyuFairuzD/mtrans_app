@@ -77,6 +77,9 @@ export async function listReportableBuses(
     .from('v_job_detail')
     .select(BUS_COLUMNS)
     .in('status', REPORTABLE_STATUSES)
+    // Bus susulan ("Input Bus yang Terlewat") tidak pernah diperiksa, jadi
+    // tidak punya laporan inspeksi yang bisa diisi.
+    .not('inspection_result', 'is', null)
     .order('inspected_at', { ascending: false })
     .order('id', { ascending: false })
     .range(offset, offset + limit - 1)

@@ -34,3 +34,23 @@ String wibDateLabel(DateTime t) {
 
   return '${w.day} ${_months[w.month - 1]} ${w.year}';
 }
+
+/// Jam dinding WIB (tanggal + jam) diubah ke ISO UTC siap kirim ke server.
+String wibIsoOf(DateTime wallClock) => DateTime.utc(
+  wallClock.year,
+  wallClock.month,
+  wallClock.day,
+  wallClock.hour,
+  wallClock.minute,
+).subtract(const Duration(hours: 7)).toIso8601String();
+
+/// Tanggal hari ini menurut WIB, tanpa jam.
+DateTime todayWib() {
+  final now = toWib(DateTime.now());
+  return DateTime(now.year, now.month, now.day);
+}
+
+String wibDateLong(DateTime date) =>
+    '${date.day} ${_months[date.month - 1]} ${date.year}';
+
+String wibClock(TimeOfDay time) => '${_two(time.hour)}:${_two(time.minute)}';

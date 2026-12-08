@@ -13,6 +13,7 @@ import {
 } from '../lib/validate'
 import { requireAuth, requireRole } from '../middleware/auth'
 import {
+  createBackdatedJob,
   createJob,
   getJob,
   JOB_STATUSES,
@@ -66,6 +67,28 @@ jobs.post('/', requireRole('pengawas'), async (c) => {
   })
 
   return c.json({ message: 'Bus berhasil dicatat.', job }, 201)
+})
+
+// Bus yang lupa diinput: langsung dicatat sebagai pekerjaan yang sudah keluar
+// pada tanggal lampau supaya ikut tertagih di invoice periode tersebut.
+jobs.post('/backdated', requireRole('pengawas'), async (c) => {
+  const raw = await readJson(c)
+
+  const enteredAt = isoDateTime(raw.entered_at, 'waktu masuk')
+  if (!enteredAt) throw new ValidationError('Waktu masuk wajib diisi.')
+
+  const exitedAt = isoDateTime(raw.exited_at, 'waktu keluar')
+  if (!exitedAt) throw new ValidationError('Waktu keluar wajib diisi.')
+
+  const job = await createBackdatedJob(adminClient(c.env), c.get('user'), {
+    unitId: requiredUuid(raw.unit_id, 'Unit'),
+    serviceTypeId: requiredUuid(raw.service_type_id, 'Jenis layanan'),
+    enteredAt,
+    exitedAt,
+    notes: text(raw.initial_condition_notes, 'Catatan kondisi awal', { max: 500 }) ?? null,
+  })
+
+  return c.json({ message: 'Bus yang terlewat berhasil dicatat.', job }, 201)
 })
 
 jobs.get('/', async (c) => {
