@@ -2,8 +2,15 @@ import { branchOf, scopeBranch } from '../lib/access'
 import { dbError } from '../lib/db'
 import { AppError, conflict, internal, notFound } from '../lib/errors'
 import type { Db } from '../lib/supabase'
-import { todayWib, WIB_OFFSET_MS, wibDateOf } from '../lib/time'
+import {
+  todayWib,
+  WIB_OFFSET_MS,
+  wibClockOf,
+  wibDateLongOf,
+  wibDateOf,
+} from '../lib/time'
 import { safeLike, ValidationError } from '../lib/validate'
+import { listChecklistMaster } from './lookups.service'
 import type { AuthUser } from '../types'
 
 export const JOB_STATUSES = [
@@ -156,6 +163,8 @@ export type CreateBackdatedJobInput = {
   enteredAt: string
   exitedAt: string
   notes: string | null
+  /** Item checklist master yang dicentang Pengawas saat mencatat susulan. */
+  checklistItemIds: string[]
 }
 
 /** Awal (inklusif) dan akhir (eksklusif) satu tanggal WIB, dalam ISO UTC. */
@@ -209,27 +218,33 @@ export async function createBackdatedJob(
   }
 
   const day = wibDayBounds(exitDate)
-  const [unitRes, svcRes, sameDayRes] = await Promise.all([
-    db.from('units').select('id, is_active').eq('id', input.unitId).maybeSingle(),
+  const [unitRes, svcRes, branchRes, sameDayRes] = await Promise.all([
+    db
+      .from('units')
+      .select('id, is_active, plate_number')
+      .eq('id', input.unitId)
+      .maybeSingle(),
     db
       .from('service_types')
       .select('id, is_active')
       .eq('id', input.serviceTypeId)
       .maybeSingle(),
-    // Pekerjaan aktif hari ini tidak menghalangi susulan: bus yang sama boleh
-    // dicuci lagi hari ini setelah tercatat pada tanggal lampau. Yang dicegah
-    // hanya pencatatan ganda untuk tanggal yang sama (double billing).
+    db.from('branches').select('id, name').eq('id', branchId).maybeSingle(),
+    // Duplikat hanya berlaku untuk unit + cabang + tanggal keluar yang sama:
+    // unit memang tidak terikat cabang, jadi bus yang sudah tercatat di cabang
+    // lain pada tanggal itu tetap boleh dicatat di sini.
     db
       .from('wash_jobs')
-      .select('id, job_code')
+      .select('id, entered_at, exited_at')
       .eq('unit_id', input.unitId)
+      .eq('branch_id', branchId)
       .gte('exited_at', day.from)
       .lt('exited_at', day.to)
       .limit(1)
       .maybeSingle(),
   ])
 
-  const failed = unitRes.error ?? svcRes.error ?? sameDayRes.error
+  const failed = unitRes.error ?? svcRes.error ?? branchRes.error ?? sameDayRes.error
   if (failed) throw internal(failed, 'Gagal memvalidasi data.')
   if (!unitRes.data?.is_active) {
     throw new ValidationError('Unit tidak ditemukan atau nonaktif.')
@@ -237,16 +252,34 @@ export async function createBackdatedJob(
   if (!svcRes.data?.is_active) {
     throw new ValidationError('Jenis layanan tidak ditemukan atau nonaktif.')
   }
-  if (sameDayRes.data) {
+
+  const existing = sameDayRes.data
+  if (existing) {
+    const plate = unitRes.data.plate_number ?? 'ini'
+    const branch = branchRes.data?.name ?? 'cabang ini'
     throw conflict(
-      `Bus ini sudah tercatat keluar pada tanggal tersebut (${sameDayRes.data.job_code}).`,
+      `Bus ${plate} sudah tercatat di ${branch} pada ${wibDateLongOf(existing.exited_at)} ` +
+        `(masuk ${wibClockOf(existing.entered_at)}, keluar ${wibClockOf(existing.exited_at)}). ` +
+        'Pilih tanggal lain.',
       'DUPLICATE_EXIT_DATE',
     )
   }
 
-  // Status akhir dipaksa di dalam fungsi database (lihat migrasi 009): trigger
-  // insert selalu memaksa 'terdaftar' dan trigger transisi menolak lompatan
-  // langsung ke 'unit_keluar'.
+  // Checklist wajib harus lengkap, sama seperti menutup pekerjaan pada alur
+  // normal. Item opsional boleh tidak dicentang.
+  const masterItems = await listChecklistMaster(db, input.serviceTypeId)
+  const checked = new Set(input.checklistItemIds)
+  const missing = masterItems.filter((item) => item.is_required && !checked.has(item.id))
+  if (missing.length > 0) {
+    throw new ValidationError(
+      `Checklist wajib belum lengkap: ${missing.map((item) => item.label).join(', ')}.`,
+    )
+  }
+
+  // Status akhir dan checklist dipaksa di dalam fungsi database (migrasi 010):
+  // trigger insert selalu memaksa 'terdaftar', trigger transisi menolak
+  // lompatan langsung ke 'unit_keluar', dan trigger penyalinan checklist ikut
+  // mati saat trigger dimatikan sementara.
   const { data: jobId, error } = await db.rpc('create_backdated_job', {
     p_unit_id: input.unitId,
     p_branch_id: branchId,
@@ -255,6 +288,7 @@ export async function createBackdatedJob(
     p_exited_at: input.exitedAt,
     p_notes: input.notes,
     p_user_id: user.id,
+    p_checklist_item_ids: input.checklistItemIds,
   })
 
   if (error) {
@@ -262,7 +296,7 @@ export async function createBackdatedJob(
       throw new AppError(
         500,
         'MIGRATION_REQUIRED',
-        'Fitur susulan belum aktif di server. Jalankan migrasi 009_backdated_jobs.sql.',
+        'Fitur susulan belum aktif di server. Jalankan migrasi 010_backdated_checklist.sql.',
       )
     }
     throw dbError(error, 'Gagal menyimpan bus yang terlewat.')

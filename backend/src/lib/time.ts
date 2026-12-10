@@ -27,3 +27,24 @@ export function wibDateOf(iso: string): string {
 export function wibClockOf(iso: string): string {
   return new Date(Date.parse(iso) + WIB_OFFSET_MS).toISOString().slice(11, 16)
 }
+
+const MONTHS_ID = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+]
+
+/** Tanggal WIB yang mudah dibaca, mis. "8 Des 2026" (dipakai di pesan error). */
+export function wibDateLongOf(iso: string): string {
+  const wib = new Date(Date.parse(iso) + WIB_OFFSET_MS)
+  return `${wib.getUTCDate()} ${MONTHS_ID[wib.getUTCMonth()]} ${wib.getUTCFullYear()}`
+}

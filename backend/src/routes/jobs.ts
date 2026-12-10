@@ -9,6 +9,7 @@ import {
   readJson,
   requiredUuid,
   text,
+  uuidArray,
   ValidationError,
 } from '../lib/validate'
 import { requireAuth, requireRole } from '../middleware/auth'
@@ -86,6 +87,7 @@ jobs.post('/backdated', requireRole('pengawas'), async (c) => {
     enteredAt,
     exitedAt,
     notes: text(raw.initial_condition_notes, 'Catatan kondisi awal', { max: 500 }) ?? null,
+    checklistItemIds: uuidArray(raw.checklist_item_ids, 'Checklist'),
   })
 
   return c.json({ message: 'Bus yang terlewat berhasil dicatat.', job }, 201)

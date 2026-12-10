@@ -58,6 +58,7 @@ class JobService {
     required String enteredAt,
     required String exitedAt,
     String? initialNote,
+    List<String> checklistItemIds = const [],
   }) async {
     try {
       final res = await _dio.post(
@@ -67,6 +68,7 @@ class JobService {
           'service_type_id': serviceTypeId,
           'entered_at': enteredAt,
           'exited_at': exitedAt,
+          'checklist_item_ids': checklistItemIds,
           if (initialNote != null && initialNote.isNotEmpty)
             'initial_condition_notes': initialNote,
         },

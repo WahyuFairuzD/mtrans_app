@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/bus_wash.dart';
 import '../../models/master_data.dart';
+import '../../models/work.dart';
 import '../../services/api_exception.dart';
 import '../../services/auth_service.dart';
 import '../../services/job_service.dart';
@@ -9,6 +10,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/dialogs.dart';
 import '../../utils/wib.dart';
 import '../../widgets/branch_badge.dart';
+import '../../widgets/checklist_group_list.dart';
 import '../../widgets/error_state.dart';
 import '../../widgets/unit_form_sheet.dart';
 
@@ -45,6 +47,15 @@ class _InputBusPageState extends State<InputBusPage> {
   TimeOfDay _enteredTime = const TimeOfDay(hour: 8, minute: 0);
   TimeOfDay _exitedTime = const TimeOfDay(hour: 17, minute: 0);
 
+  /// Checklist jenis layanan terpilih; Pengawas yang mencatat susulan juga
+  /// yang mencentangnya.
+  List<ChecklistItem> _checklist = [];
+  bool _checklistLoading = false;
+  String? _checklistError;
+
+  Iterable<ChecklistItem> get _missingRequired =>
+      _checklist.where((item) => item.isRequired && !item.isDone);
+
   String get _title =>
       widget.backdated ? 'Input Bus yang Terlewat' : 'Input Bus Datang';
 
@@ -52,6 +63,8 @@ class _InputBusPageState extends State<InputBusPage> {
     if (_unitId == null || _serviceId == null || _saving) return false;
     if (!widget.backdated) return true;
     if (_date == null) return false;
+    if (_checklistLoading || _checklistError != null) return false;
+    if (_missingRequired.isNotEmpty) return false;
     return _minutes(_exitedTime) > _minutes(_enteredTime);
   }
 
@@ -122,6 +135,10 @@ class _InputBusPageState extends State<InputBusPage> {
         _branchName = branchName;
         if (services.length == 1) _serviceId = services.first.id;
       });
+
+      if (widget.backdated && _serviceId != null) {
+        await _loadChecklist(_serviceId!);
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _loadError = e.message);
     } catch (_) {
@@ -131,6 +148,41 @@ class _InputBusPageState extends State<InputBusPage> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// Muat checklist master untuk jenis layanan terpilih. Item yang wajib
+  /// harus dicentang sebelum susulan bisa disimpan.
+  Future<void> _loadChecklist(String serviceTypeId) async {
+    setState(() {
+      _checklistLoading = true;
+      _checklistError = null;
+      _checklist = [];
+    });
+
+    try {
+      final items = await MasterService.instance.fetchChecklistMaster(
+        serviceTypeId,
+      );
+      if (!mounted) return;
+      setState(() => _checklist = items);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _checklistError = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _checklistError = 'Gagal memuat checklist.');
+      }
+    } finally {
+      if (mounted) setState(() => _checklistLoading = false);
+    }
+  }
+
+  void _toggleChecklist(ChecklistItem item, bool value) {
+    setState(() {
+      _checklist = [
+        for (final current in _checklist)
+          current.id == item.id ? current.copyWith(isDone: value) : current,
+      ];
+    });
   }
 
   Future<void> _addUnit() async {
@@ -160,6 +212,10 @@ class _InputBusPageState extends State<InputBusPage> {
               enteredAt: wibIsoOf(_enteredAt),
               exitedAt: wibIsoOf(_exitedAt),
               initialNote: note.isEmpty ? null : note,
+              checklistItemIds: [
+                for (final item in _checklist)
+                  if (item.isDone) item.id,
+              ],
             )
           : await jobs.createJob(
               unitId: _unitId!,
@@ -294,8 +350,79 @@ class _InputBusPageState extends State<InputBusPage> {
                   ),
                 )
                 .toList(),
-            onChanged: (value) => setState(() => _serviceId = value),
+            onChanged: (value) {
+              setState(() => _serviceId = value);
+              if (widget.backdated && value != null) _loadChecklist(value);
+            },
           ),
+          if (widget.backdated) ...[
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                const Text(
+                  'Checklist Pekerjaan',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                ),
+                const Spacer(),
+                if (_checklist.isNotEmpty)
+                  Text(
+                    '${_checklist.where((i) => i.isDone).length}/${_checklist.length}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Centang pekerjaan yang sudah dilakukan pada bus ini.',
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 10),
+            if (_checklistLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Center(
+                  child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2.5),
+                  ),
+                ),
+              )
+            else if (_checklistError != null)
+              Column(
+                children: [
+                  Text(
+                    _checklistError!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: _serviceId == null
+                        ? null
+                        : () => _loadChecklist(_serviceId!),
+                    child: const Text('Coba lagi'),
+                  ),
+                ],
+              )
+            else if (_checklist.isEmpty)
+              const Text(
+                'Belum ada checklist untuk jenis layanan ini.',
+                style: TextStyle(color: AppColors.textSecondary),
+              )
+            else
+              ChecklistGroupList(items: _checklist, onToggle: _toggleChecklist),
+            if (_missingRequired.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Masih ada ${_missingRequired.length} item wajib yang belum dicentang.',
+                style: const TextStyle(fontSize: 12, color: AppColors.brand),
+              ),
+            ],
+          ],
           const SizedBox(height: 16),
           TextField(
             controller: _note,
