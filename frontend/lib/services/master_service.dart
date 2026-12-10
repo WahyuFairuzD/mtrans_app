@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import '../models/branch.dart';
 import '../models/master_data.dart';
+import '../models/work.dart';
 import '../models/vehicle_type.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
@@ -84,6 +85,20 @@ class MasterService {
       );
       final body = res.data as Map<String, dynamic>;
       return BusUnit.fromJson(body['unit'] as Map<String, dynamic>);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
+  /// Item checklist yang harus dikerjakan untuk satu jenis layanan
+  /// (item global + item khusus layanan tersebut).
+  Future<List<ChecklistItem>> fetchChecklistMaster(String serviceTypeId) async {
+    try {
+      final res = await _dio.get(
+        '/checklists',
+        queryParameters: {'service_type_id': serviceTypeId},
+      );
+      return _list(res).map(ChecklistItem.fromJson).toList();
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
     }

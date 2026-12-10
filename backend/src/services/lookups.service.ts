@@ -27,3 +27,20 @@ export async function listPegawai(db: Db) {
   if (error) throw internal(error, 'Gagal mengambil daftar petugas.')
   return data ?? []
 }
+
+/**
+ * Item checklist master untuk satu jenis layanan: item global (service_type_id
+ * null) ditambah item khusus layanan itu. Aturan ini sama dengan yang dipakai
+ * trigger penyalinan checklist pada alur cuci normal.
+ */
+export async function listChecklistMaster(db: Db, serviceTypeId: string) {
+  const { data, error } = await db
+    .from('checklist_master_items')
+    .select('id, label, is_required, sort_order')
+    .eq('is_active', true)
+    .or(`service_type_id.is.null,service_type_id.eq.${serviceTypeId}`)
+    .order('sort_order')
+    .order('label')
+  if (error) throw internal(error, 'Gagal mengambil daftar checklist.')
+  return data ?? []
+}

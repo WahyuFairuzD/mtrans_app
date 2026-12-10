@@ -72,6 +72,16 @@ export function optionalUuid(v: unknown, label: string): string | undefined {
   return requiredUuid(v, label)
 }
 
+/** Daftar UUID (mis. item checklist yang dicentang). Kosong/absen = daftar kosong. */
+export function uuidArray(v: unknown, label: string): string[] {
+  if (v === undefined || v === null || v === '') return []
+  if (!Array.isArray(v)) {
+    throw new ValidationError(`${label} tidak valid.`)
+  }
+  const ids = v.map((item) => requiredUuid(item, label))
+  return [...new Set(ids)]
+}
+
 /** ID cabang (smallint). Menerima angka (JSON) atau string angka (query/form). */
 export function requiredBranchId(v: unknown, label = 'Cabang'): number {
   if (v === undefined || v === null || v === '') {
