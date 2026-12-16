@@ -101,19 +101,35 @@ class _WashHistoryPageState extends State<WashHistoryPage> {
       child: Row(
         children: [
           Expanded(
-            child: TextField(
-              controller: _search,
-              onChanged: _onSearchChanged,
-              textCapitalization: TextCapitalization.characters,
-              decoration: InputDecoration(
-                hintText: 'Cari nomor polisi',
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                border: border(),
-                enabledBorder: border(),
-              ),
+            child: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _search,
+              builder: (context, value, _) {
+                return TextField(
+                  controller: _search,
+                  onChanged: _onSearchChanged,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: 'Cari nama unit atau nomor polisi',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: value.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Hapus pencarian',
+                            onPressed: () {
+                              _debounce?.cancel();
+                              _search.clear();
+                              setState(() => _filter = _filter.withQuery(''));
+                            },
+                            icon: const Icon(Icons.close, size: 20),
+                          ),
+                    filled: true,
+                    fillColor: Colors.white,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                    border: border(),
+                    enabledBorder: border(),
+                  ),
+                );
+              },
             ),
           ),
           const SizedBox(width: 10),

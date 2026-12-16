@@ -27,9 +27,16 @@ class ApiException implements Exception {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
+        return const ApiException(
+          'Server tidak merespons. Periksa koneksi internet kamu, lalu coba lagi.',
+        );
       case DioExceptionType.connectionError:
         return const ApiException(
           'Tidak bisa terhubung ke server. Periksa koneksi internet kamu.',
+        );
+      case DioExceptionType.badCertificate:
+        return const ApiException(
+          'Sertifikat server tidak dikenali. Periksa tanggal dan jam di perangkat kamu.',
         );
       default:
         return ApiException(

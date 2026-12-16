@@ -93,16 +93,37 @@ class AuthService extends ChangeNotifier {
     required String email,
     required String password,
   }) async {
-    try {
-      final res = await _dio.post(
-        '/auth/login',
-        data: {'email': email, 'password': password},
-      );
+    // Sinyal seluler yang tidak stabil kadang menggagalkan percobaan pertama;
+    // ulangi sekali untuk gangguan koneksi/timeout sebelum menyerah.
+    for (var attempt = 0; ; attempt++) {
+      try {
+        final res = await _dio.post(
+          '/auth/login',
+          data: {'email': email, 'password': password},
+        );
 
-      // Cabang absensi dipilih saat mau absen, bukan saat login.
-      await _applySession(res.data as Map<String, dynamic>);
-    } on DioException catch (e) {
-      throw _toException(e);
+        // Cabang absensi dipilih saat mau absen, bukan saat login.
+        await _applySession(res.data as Map<String, dynamic>);
+        return;
+      } on DioException catch (e) {
+        if (attempt == 0 && _isTransient(e)) {
+          await Future<void>.delayed(const Duration(milliseconds: 800));
+          continue;
+        }
+        throw _toException(e);
+      }
+    }
+  }
+
+  bool _isTransient(DioException e) {
+    switch (e.type) {
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+      case DioExceptionType.connectionError:
+        return true;
+      default:
+        return false;
     }
   }
 
@@ -285,9 +306,16 @@ class AuthService extends ChangeNotifier {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
+        return const AuthException(
+          'Server tidak merespons. Periksa koneksi internet kamu, lalu coba lagi.',
+        );
       case DioExceptionType.connectionError:
         return const AuthException(
           'Tidak bisa terhubung ke server. Periksa koneksi internet kamu.',
+        );
+      case DioExceptionType.badCertificate:
+        return const AuthException(
+          'Sertifikat server tidak dikenali. Periksa tanggal dan jam di HP kamu.',
         );
       default:
         return AuthException(

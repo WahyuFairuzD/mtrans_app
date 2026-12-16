@@ -346,7 +346,16 @@ export async function listJobs(
   if (f.unitId) req = req.eq('unit_id', f.unitId)
   if (f.from) req = req.gte('entered_at', f.from)
   if (f.to) req = req.lte('entered_at', f.to)
-  if (f.q) req = req.ilike('plate_number', `%${safeLike(f.q)}%`)
+  if (f.q) {
+    const like = safeLike(f.q)
+    if (like) {
+      // Cari berdasarkan nomor polisi, nama armada (brand), atau unit_name.
+      const pattern = `*${like}*`
+      req = req.or(
+        `plate_number.ilike.${pattern},brand.ilike.${pattern},unit_name.ilike.${pattern}`,
+      )
+    }
+  }
 
   const { data, error } = await req
   if (error) throw internal(error, 'Gagal mengambil data pekerjaan.')
