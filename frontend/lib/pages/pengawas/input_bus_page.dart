@@ -13,6 +13,7 @@ import '../../widgets/branch_badge.dart';
 import '../../widgets/checklist_group_list.dart';
 import '../../widgets/error_state.dart';
 import '../../widgets/unit_form_sheet.dart';
+import '../../widgets/unit_picker_sheet.dart';
 
 /// Batas mundur susulan, sama dengan validasi server.
 const int kMaxBackdateDays = 90;
@@ -185,6 +186,22 @@ class _InputBusPageState extends State<InputBusPage> {
     });
   }
 
+  Future<void> _pickUnit() async {
+    if (_units.isEmpty) {
+      showSnack(context, 'Belum ada unit. Tambahkan unit terlebih dahulu.');
+      return;
+    }
+
+    final picked = await showUnitPickerSheet(
+      context,
+      units: _units,
+      selectedId: _unitId,
+    );
+    if (picked == null || !mounted) return;
+
+    setState(() => _unitId = picked.id);
+  }
+
   Future<void> _addUnit() async {
     final unit = await showUnitFormSheet(context);
     if (unit == null || !mounted) return;
@@ -298,20 +315,40 @@ class _InputBusPageState extends State<InputBusPage> {
             const _BackdatedNotice(),
             const SizedBox(height: 16),
           ],
-          DropdownButtonFormField<String>(
-            key: ValueKey('unit-$_unitId'),
-            initialValue: _unitId,
-            isExpanded: true,
-            decoration: filledInputDecoration('Unit (nama armada · plat)'),
-            items: _units
-                .map(
-                  (u) => DropdownMenuItem<String>(
-                    value: u.id,
-                    child: Text(u.displayLabel),
+          InkWell(
+            onTap: _pickUnit,
+            borderRadius: BorderRadius.circular(12),
+            child: InputDecorator(
+              decoration:
+                  filledInputDecoration('Unit (nama armada · plat)').copyWith(
+                    suffixIcon: const Icon(Icons.expand_more),
                   ),
-                )
-                .toList(),
-            onChanged: (value) => setState(() => _unitId = value),
+              child: unit == null
+                  ? const Text(
+                      'Pilih unit',
+                      style: TextStyle(color: AppColors.textSecondary),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          unit.armadaName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          unit.plateNumber,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
           ),
           const SizedBox(height: 4),
           Row(
